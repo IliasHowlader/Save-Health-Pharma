@@ -1093,7 +1093,14 @@
     }
 
     function initApp() {
-        document.querySelectorAll('.org-logo').forEach(img => { img.src = 'Save Health Pharma.png'; });
+        if (!document.querySelector('link[rel="icon"]')) {
+            const fav = document.createElement('link');
+            fav.rel = 'icon';
+            fav.type = 'image/png';
+            fav.href = 'Save Health Pharma.png';
+            document.head.appendChild(fav);
+        }
+        document.querySelectorAll('.org-logo').forEach(img => { img.style.display = ''; img.src = 'Save Health Pharma.png'; });
         if (typeof lucide !== 'undefined') lucide.createIcons();
         const savedUser = safeStorageGet(STORAGE_USER_KEY);
         if (savedUser) {
