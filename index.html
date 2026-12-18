@@ -873,23 +873,26 @@
                 <strong>Privacy note:</strong> the selected files are sent to Google’s Gemini API for reading. Avoid uploading documents you are not authorized to share. Verify names, quantities, rates, dates, and totals before saving.
             </div>
             <div id="scan-status" class="hidden rounded-lg p-3 text-sm" role="status" aria-live="polite"></div>
-            <section id="scan-review" class="hidden border border-violet-200 rounded-xl overflow-hidden">
-                <div class="bg-violet-50 px-4 py-3 border-b border-violet-200">
-                    <h3 class="font-bold text-gray-900">Review extracted information</h3>
-                    <p class="text-sm text-gray-600 mt-1">Check the summary below. You can correct any field in the JSON before saving. Nothing is saved until you press “Save &amp; Open”.</p>
+            <section id="scan-review" class="border border-violet-200 rounded-xl overflow-hidden">
+                <div class="bg-violet-50 px-4 py-3 border-b border-violet-200 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <h3 class="font-bold text-gray-900">Document Data (AI Extracted or Manual JSON)</h3>
+                        <p class="text-sm text-gray-600 mt-0.5">Use “Read with Gemini” above, or paste / type your own JSON directly below, then click “Save &amp; Open”.</p>
+                    </div>
+                    <button type="button" onclick="loadScanJsonTemplate()" class="px-3 py-1.5 rounded-lg bg-white border border-violet-300 text-violet-700 hover:bg-violet-100 text-xs font-semibold transition">Insert Format Template</button>
                 </div>
-                <div id="scan-preview-summary" class="p-4 overflow-x-auto"></div>
-                <div class="p-4 pt-0">
+                <div id="scan-preview-summary" class="p-4 overflow-x-auto empty:hidden"></div>
+                <div class="p-4 pt-2">
                     <label for="scan-review-json" class="block text-sm font-semibold text-gray-700 mb-1">Editable document data (JSON)</label>
-                    <textarea id="scan-review-json" spellcheck="false" oninput="refreshScanPreviewFromJson()" class="w-full min-h-[260px] p-3 border border-gray-300 rounded-lg font-mono text-xs md:text-sm focus:ring-2 focus:ring-violet-300 focus:border-violet-500 outline-none" aria-label="Review and edit extracted JSON"></textarea>
-                    <p class="text-xs text-gray-500 mt-1">Keep the JSON structure intact when editing. Use <code>null</code> for an unknown stock field; stock quantities must be whole numbers, and invoice discounts must be 0–100.</p>
+                    <textarea id="scan-review-json" spellcheck="false" oninput="refreshScanPreviewFromJson()" placeholder='{"items":[{"company":"ACI Pharma","name":"Product Name","quantity":10,"buyingRate":24,"mrp":100}]}' class="w-full min-h-[260px] p-3 border border-gray-300 rounded-lg font-mono text-xs md:text-sm focus:ring-2 focus:ring-violet-300 focus:border-violet-500 outline-none" aria-label="Review, paste, or edit JSON"></textarea>
+                    <p class="text-xs text-gray-500 mt-1">Keep the JSON structure intact. Same product names under different companies are allowed. Use <code>null</code> for an unknown stock field; stock quantities must be whole numbers, and invoice discounts must be 0–100.</p>
                 </div>
             </section>
         </div>
         <div class="sticky bottom-0 bg-white border-t px-5 py-4 flex flex-col sm:flex-row justify-end gap-2">
             <button onclick="closeScanModal()" class="px-4 py-2 rounded-lg border border-gray-300 text-gray-700 hover:bg-gray-50 font-medium">Cancel</button>
             <button id="btn-scan-extract" onclick="scanPaperFiles()" class="px-5 py-2 rounded-lg bg-violet-600 text-white hover:bg-violet-700 font-semibold flex items-center justify-center"><i data-lucide="sparkles" class="w-4 h-4 mr-2"></i> Read with Gemini</button>
-            <button id="btn-scan-save" onclick="approveScannedData()" class="hidden px-5 py-2 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 font-semibold flex items-center justify-center"><i data-lucide="save" class="w-4 h-4 mr-2"></i> Save &amp; Open</button>
+            <button id="btn-scan-save" onclick="approveScannedData()" class="px-5 py-2 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 font-semibold flex items-center justify-center"><i data-lucide="save" class="w-4 h-4 mr-2"></i> Save &amp; Open</button>
         </div>
     </div>
 </div>
@@ -3737,9 +3740,10 @@
         document.getElementById('scan-files').value = '';
         document.getElementById('scan-status').className = 'hidden rounded-lg p-3 text-sm';
         document.getElementById('scan-status').textContent = '';
-        document.getElementById('scan-review').classList.add('hidden');
+        document.getElementById('scan-review').classList.remove('hidden');
+        document.getElementById('scan-preview-summary').innerHTML = '';
         document.getElementById('scan-review-json').value = '';
-        document.getElementById('btn-scan-save').classList.add('hidden');
+        document.getElementById('btn-scan-save').classList.remove('hidden');
         document.getElementById('btn-scan-extract').classList.remove('hidden');
         document.getElementById('btn-scan-extract').disabled = false;
         document.getElementById('scan-document-type').disabled = false;
@@ -3975,11 +3979,34 @@
         summary.innerHTML = `${meta}<table class="w-full text-sm border-collapse">${thead}${tbody}</table>`;
     }
 
+    function getScanTemplate(kind) {
+        const today = new Date().toISOString().split('T')[0];
+        if (kind === 'stock') return { items: [{ company: 'Company Name', name: 'Product Name', quantity: 10, buyingRate: 24, mrp: 100 }] };
+        if (kind === 'invoice') return { partyInfo: { name: 'Customer Name', address: '', date: today }, items: [{ name: 'Product Name', qty: 1, mrp: 100, discount: 0, buyingRate: null }] };
+        if (kind === 'receive') return { partyInfo: { name: 'Supplier Name', date: today }, items: [{ company: 'Company Name', name: 'Product Name', qty: 10, buyingRate: null, mrp: null }] };
+        return { costInfo: { party: '', auth: '', date: today }, items: [{ reason: 'Expense reason', amount: 100 }] };
+    }
+
+    function loadScanJsonTemplate() {
+        const kind = document.getElementById('scan-document-type').value || 'stock';
+        const textarea = document.getElementById('scan-review-json');
+        textarea.value = JSON.stringify(getScanTemplate(kind), null, 2);
+        pendingScanType = kind;
+        refreshScanPreviewFromJson();
+        setScanStatus(`Inserted ${kind} JSON template. Edit the fields and click “Save & Open”.`);
+    }
+
     function refreshScanPreviewFromJson() {
-        if (!pendingScanType) return;
+        const kind = pendingScanType || document.getElementById('scan-document-type').value || 'stock';
+        const raw = document.getElementById('scan-review-json').value.trim();
+        if (!raw) {
+            document.getElementById('scan-preview-summary').innerHTML = '';
+            return;
+        }
         try {
-            const parsed = JSON.parse(document.getElementById('scan-review-json').value);
-            renderScanPreview(pendingScanType, normalizeScanResult(pendingScanType, parsed));
+            const clean = raw.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
+            const parsed = JSON.parse(clean);
+            renderScanPreview(kind, normalizeScanResult(kind, parsed));
         } catch (_) {}
     }
 
@@ -4031,13 +4058,18 @@
     }
 
     async function approveScannedData() {
-        if (!pendingScanType || !pendingScanResult) { setScanStatus('Run the Gemini scan first.', true); return; }
-        const kind = pendingScanType;
+        const raw = document.getElementById('scan-review-json').value.trim();
+        if (!raw) {
+            setScanStatus('Paste/type JSON below or run “Read with Gemini” first.', true);
+            return;
+        }
+        const kind = pendingScanType || document.getElementById('scan-document-type').value || 'stock';
         let data;
         try {
-            data = normalizeScanResult(kind, JSON.parse(document.getElementById('scan-review-json').value));
+            const clean = raw.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
+            data = normalizeScanResult(kind, JSON.parse(clean));
         } catch (_) {
-            setScanStatus('Invalid JSON. Fix it before saving.', true);
+            setScanStatus('Invalid JSON. Check for missing commas, quotes, or brackets before saving.', true);
             return;
         }
         const validationIssue = validateScanResult(kind, data);
