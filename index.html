@@ -2957,9 +2957,16 @@
         }
 
         if (field === 'name' && val.trim() !== '') {
-            const exists = stock.find(s => s.name.toLowerCase() === val.toLowerCase() && s.id !== id);
+            const currentItem = stock.find(s => s.id === id);
+            const currentComp = String(currentItem?.company || '').trim().toLocaleLowerCase();
+            const valClean = String(val || '').trim().toLocaleLowerCase();
+            const exists = stock.find(s =>
+                s.id !== id &&
+                String(s.name || '').trim().toLocaleLowerCase() === valClean &&
+                String(s.company || '').trim().toLocaleLowerCase() === currentComp
+            );
             if (exists) {
-                await showModal("A product with this name already exists in stock!");
+                await showModal("A product with this name already exists in the same company!");
                 renderStock();
                 return;
             }
