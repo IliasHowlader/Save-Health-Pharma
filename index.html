@@ -408,13 +408,13 @@
                             <label class="flex items-center px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 cursor-pointer">
                                 <input type="checkbox" id="print-col-qty" class="mr-3 rounded text-blue-600 focus:ring-blue-500 w-4 h-4" checked> Stock Qty
                             </label>
-                            <label class="flex items-center px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 cursor-pointer">
+                            <label id="print-col-buy-wrap" class="flex items-center px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 cursor-pointer">
                                 <input type="checkbox" id="print-col-buy" class="mr-3 rounded text-blue-600 focus:ring-blue-500 w-4 h-4"> Buying Rate
                             </label>
-                            <label class="flex items-center px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 cursor-pointer">
+                            <label id="print-col-mrp-wrap" class="flex items-center px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 cursor-pointer">
                                 <input type="checkbox" id="print-col-mrp" class="mr-3 rounded text-blue-600 focus:ring-blue-500 w-4 h-4"> MRP
                             </label>
-                            <label class="flex items-center px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 cursor-pointer">
+                            <label id="print-col-value-wrap" class="flex items-center px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 cursor-pointer">
                                 <input type="checkbox" id="print-col-value" class="mr-3 rounded text-blue-600 focus:ring-blue-500 w-4 h-4"> Stock Value
                             </label>
                         </div>
@@ -2848,9 +2848,30 @@
             ? stock.filter(s => String(s.name || '').toLowerCase().includes(query) || String(s.company || '').toLowerCase().includes(query))
             : stock;
 
+        // Toggle admin-only columns in Stock View header and print dropdown
+        ['col-buy', 'col-mrp', 'col-value'].forEach(cls => {
+            document.querySelectorAll(`#stock-view thead .${cls}`).forEach(el => el.classList.toggle('hidden', !admin));
+        });
+        ['print-col-buy-wrap', 'print-col-mrp-wrap', 'print-col-value-wrap'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.classList.toggle('hidden', !admin);
+        });
+        if (!admin) {
+            ['print-col-buy', 'print-col-mrp', 'print-col-value'].forEach(id => {
+                const cb = document.getElementById(id);
+                if (cb) cb.checked = false;
+            });
+        }
+        const compTh = document.querySelector('#stock-view thead .col-company');
+        const prodTh = document.querySelector('#stock-view thead .col-product');
+        const qtyTh = document.querySelector('#stock-view thead .col-qty');
+        if (compTh) compTh.style.width = admin ? '18%' : '28%';
+        if (prodTh) prodTh.style.width = admin ? '32%' : '52%';
+        if (qtyTh) qtyTh.style.width = admin ? '12%' : '20%';
+
         const tbody = document.getElementById('stock-tbody');
         if (visibleStock.length === 0) {
-            tbody.innerHTML = `<tr><td colspan="${admin ? 7 : 6}" class="p-6 text-center text-gray-500 text-sm">${query ? 'No matching products.' : 'No products.'}</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="${admin ? 7 : 3}" class="p-6 text-center text-gray-500 text-sm">${query ? 'No matching products.' : 'No products.'}</td></tr>`;
         } else {
             let spans = new Array(visibleStock.length).fill(1);
             for (let i = 1; i < visibleStock.length; i++) {
@@ -2898,10 +2919,7 @@
                 } else {
                     rowHtml += `
                         <td class="col-product p-1.5 border-r border-gray-100 font-medium text-gray-800">${escapeAttr(s.name)}</td>
-                        <td class="col-qty p-1.5 border-r border-gray-100 text-center font-semibold ${s.quantity > 0 ? 'text-gray-900' : 'text-red-600'}">${formatVal(s.quantity)}</td>
-                        <td class="col-buy p-1.5 border-r border-gray-100 text-center text-gray-600">${formatVal(s.buyingRate)}</td>
-                        <td class="col-mrp p-1.5 border-r border-gray-100 text-center text-gray-600">${formatVal(s.mrp)}</td>
-                        <td class="col-value p-1.5 font-medium text-right text-gray-700">${formatVal(stockValue, true)}</td>
+                        <td class="col-qty p-1.5 text-center font-semibold ${s.quantity > 0 ? 'text-gray-900' : 'text-red-600'}">${formatVal(s.quantity)}</td>
                     </tr>`;
                 }
                 return rowHtml;
@@ -2915,12 +2933,16 @@
             tfoot.id = 'stock-tfoot';
             tbody.parentNode.appendChild(tfoot);
         }
-        tfoot.innerHTML = `
-            <tr class="bg-gray-100 font-bold border-t-2 border-gray-300">
-                <td colspan="5" class="p-3 text-right text-gray-800 uppercase text-xs tracking-wide">Total Stock Value:</td>
-                <td colspan="${admin ? 2 : 1}" class="col-value p-3 text-right text-gray-900 text-sm pr-4">${formatVal(totalStockVal, true)}</td>
-            </tr>
-        `;
+        if (admin) {
+            tfoot.innerHTML = `
+                <tr class="bg-gray-100 font-bold border-t-2 border-gray-300">
+                    <td colspan="5" class="p-3 text-right text-gray-800 uppercase text-xs tracking-wide">Total Stock Value:</td>
+                    <td colspan="2" class="col-value p-3 text-right text-gray-900 text-sm pr-4">${formatVal(totalStockVal, true)}</td>
+                </tr>
+            `;
+        } else {
+            tfoot.innerHTML = '';
+        }
 
         if (typeof lucide !== 'undefined') lucide.createIcons();
         renderDatalist();
@@ -3138,13 +3160,14 @@
     });
 
     function printStock() {
+        const admin = isAdmin();
         const printConfig = {
             company: document.getElementById('print-col-company').checked,
             product: document.getElementById('print-col-product').checked,
             qty: document.getElementById('print-col-qty').checked,
-            buy: document.getElementById('print-col-buy').checked,
-            mrp: document.getElementById('print-col-mrp').checked,
-            value: document.getElementById('print-col-value').checked
+            buy: admin && document.getElementById('print-col-buy').checked,
+            mrp: admin && document.getElementById('print-col-mrp').checked,
+            value: admin && document.getElementById('print-col-value').checked
         };
 
         const container = document.getElementById('stock-print-container');
