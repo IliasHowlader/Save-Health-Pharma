@@ -2159,9 +2159,16 @@
         await fbDb.ref(`${collectionName}/${key}`).remove();
     }
 
-    function findStockProduct(name, items = stock) {
-        const key = String(name || '').trim().toLocaleLowerCase();
-        return items.find(item => String(item.name || '').trim().toLocaleLowerCase() === key);
+    function findStockProduct(name, items = stock, company = null) {
+        const nameKey = String(name || '').trim().toLocaleLowerCase();
+        if (company !== null && company !== undefined) {
+            const compKey = String(company || '').trim().toLocaleLowerCase();
+            return items.find(item =>
+                String(item.name || '').trim().toLocaleLowerCase() === nameKey &&
+                String(item.company || '').trim().toLocaleLowerCase() === compKey
+            );
+        }
+        return items.find(item => String(item.name || '').trim().toLocaleLowerCase() === nameKey);
     }
 
     async function addFormat() {
@@ -3821,7 +3828,11 @@
             });
             const payload = await response.json().catch(() => ({}));
             if (!response.ok) throw new Error(payload?.error?.message || `Gemini API returned HTTP ${response.status}.`);
-            const responseText = (payload?.candidates?.[0]?.content?.parts || []).map(part => part.text || '').join('\n').trim();
+            const candidate = payload?.candidates?.[0];
+            if (candidate?.finishReason === 'MAX_TOKENS') {
+                throw new Error('This PDF/batch has too many items for a single scan and was cut off. Split it into smaller batches (2–3 pages at a time) and scan each batch — the app will merge them into your stock list.');
+            }
+            const responseText = (candidate?.content?.parts || []).map(part => part.text || '').join('\n').trim();
             if (!responseText) throw new Error('Gemini returned no readable JSON.');
             let parsed;
             try {
@@ -3972,13 +3983,20 @@
         const checkOptionalRate = (rate, label) => rate === null || (Number.isFinite(rate) && rate >= 0) ? null : `${label} must be a non-negative number or null.`;
         if (kind === 'stock') {
             const seen = new Set();
+            const dupes = [];
             for (const item of items) {
                 if (!String(item.name || '').trim()) return 'Every stock row needs a product name.';
-                const key = item.name.trim().toLocaleLowerCase();
-                if (seen.has(key)) return `Duplicate product name “${item.name}”.`;
+                const compClean = String(item.company || '').trim();
+                const nameClean = String(item.name).trim();
+                const key = `${compClean.toLocaleLowerCase()}||${nameClean.toLocaleLowerCase()}`;
+                const label = compClean ? `${nameClean} (${compClean})` : nameClean;
+                if (seen.has(key)) { if (!dupes.includes(label)) dupes.push(label); }
                 seen.add(key);
-                if (item.quantity !== null) { const issue = checkQty(item.quantity, `Stock quantity for ${item.name}`); if (issue) return issue; }
-                for (const field of ['buyingRate', 'mrp']) { const issue = checkOptionalRate(item[field], `${field} for ${item.name}`); if (issue) return issue; }
+                if (item.quantity !== null) { const issue = checkQty(item.quantity, `Stock quantity for ${nameClean}`); if (issue) return issue; }
+                for (const field of ['buyingRate', 'mrp']) { const issue = checkOptionalRate(item[field], `${field} for ${nameClean}`); if (issue) return issue; }
+            }
+            if (dupes.length) {
+                return `Duplicate product name${dupes.length > 1 ? 's' : ''} in the same company: ${dupes.map(d => '“' + d + '”').join(', ')}. Delete or rename the extra rows in the JSON box below before saving.`;
             }
             return null;
         }
@@ -4030,7 +4048,7 @@
         if (kind === 'stock') {
             const nextStock = stock.map(item => ({ ...item }));
             for (const scanned of data.items) {
-                let item = findStockProduct(scanned.name, nextStock);
+                let item = findStockProduct(scanned.name, nextStock, scanned.company || '');
                 if (!item) {
                     item = {
                         id: nextStockProductId(nextStock),
